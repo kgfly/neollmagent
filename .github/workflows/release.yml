@@ -1,0 +1,135 @@
+name: Release
+
+# Tag-triggered official release: builds all 5 OS/arch combinations, turns them
+# into native installers (.deb/.rpm/.pkg.tar.zst, .dmg, -setup.exe), attaches
+# every archive/installer plus SHA256SUMS.txt to a GitHub Release, and generates
+# GitHub-native build provenance (Artifact Attestations).
+#
+# Publishing to crates.io / Homebrew / winget / AUR is deliberately NOT wired
+# up -- those need secrets and external accounts. See docs/ci-cd.md §7 for the
+# checklist when it is time to add them.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build, with leading v (e.g. v0.1.0).'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ inputs.version }}"
+          else
+            tag="${GITHUB_REF#refs/tags/}"
+          fi
+          if ! echo "$tag" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Tag '$tag' is not of the form vX.Y.Z"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "Releasing $tag (version ${tag#v})"
+
+  # Tags are cut from main, which is already behind the pr.yml gate; this job
+  # produces the release binaries. A red gate on main means: do not tag.
+  build:
+    name: Build all platforms
+    needs: meta
+    uses: ./.github/workflows/build-matrix.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+
+  # Native installers: .deb/.rpm/.pkg.tar.zst on Linux, an Inno Setup
+  # installer on Windows, .dmg on macOS. All unsigned -- see docs/ci-cd.md.
+  package:
+    name: Build installers
+    needs: [meta, build]
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+
+  publish:
+    name: Publish GitHub Release
+    needs: [meta, build, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # create the release
+      id-token: write       # attestation signing
+      attestations: write   # record provenance
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: staging
+          merge-multiple: true
+
+      - name: Collect release assets
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find staging -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.deb' \
+            -o -name '*.rpm' -o -name '*.pkg.tar.zst' -o -name '*.dmg' \
+            -o -name '*-setup.exe' \) -exec mv -t dist/ {} +
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          echo "### Release assets" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      # Free, GitHub-native supply-chain provenance. Verify with:
+      #   gh attestation verify <file> -R kgfly/neollmagent
+      # NOTE: this is NOT macOS notarization or Windows Authenticode signing;
+      # it does not remove Gatekeeper/SmartScreen warnings.
+      - name: Generate build provenance attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'dist/*'
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: ${{ needs.meta.outputs.tag }}
+          generate_release_notes: true
+          files: dist/*
+          body: |
+            ## Install
+
+            | Platform | Package | Command |
+            | --- | --- | --- |
+            | Linux (Debian/Ubuntu) | `.deb` | `sudo apt install ./neollmagent_*_linux_amd64.deb` |
+            | Linux (Fedora/RHEL) | `.rpm` | `sudo dnf install ./neollmagent_*_linux_amd64.rpm` |
+            | Linux (Arch) | `.pkg.tar.zst` | `sudo pacman -U neollmagent_*_linux_amd64.pkg.tar.zst` |
+            | Linux (any) | `.tar.gz` | `tar xzf neollmagent_*_linux_amd64.tar.gz && sudo install -m755 neollmagent_*_linux_amd64/neo /usr/local/bin/` |
+            | macOS | `.dmg` / `.tar.gz` | open the image and double-click *Install neo.command* |
+            | Windows | `-setup.exe` / `.zip` | run the installer (adds `neo` to `PATH`), or unzip `neo.exe` |
+
+            **These builds are unsigned** (signing needs a paid Apple developer
+            account and a paid Windows certificate):
+
+            - **macOS** -- right-click the downloaded image or binary and choose
+              *Open* the first time, or run
+              `xattr -c neollmagent_*_darwin_arm64.dmg`
+            - **Windows** -- on the SmartScreen prompt click *More info* ->
+              *Run anyway*
+
+            Verify provenance:
+            ```sh
+            gh attestation verify <file> -R ${{ github.repository }}
+            ```

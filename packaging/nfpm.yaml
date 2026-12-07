@@ -1,0 +1,34 @@
+# nfpm config -- builds .deb and .rpm from the prebuilt `neo` binary.
+# Driven by .github/workflows/package.yml; VERSION and ARCH come from the
+# environment. Docs: https://nfpm.goreleaser.com/configuration/
+
+name: neollmagent
+arch: ${ARCH}
+version: ${VERSION}
+version_schema: none
+release: 1
+section: devel
+priority: optional
+maintainer: kgfly <noreply@github.com>
+description: |
+  Terminal-first AI coding agent with an on-disk symbol cache and semantic
+  (embedding) cache. `neo` indexes your project locally -- tree-sitter tags for
+  symbols, LanceDB vectors for semantic retrieval -- and needs no network
+  connection or model server to build either cache.
+vendor: kgfly
+homepage: https://github.com/kgfly/neollmagent
+license: MIT
+
+contents:
+  # package.yml unpacks the build-matrix archive into stage/.
+  - src: stage/neo
+    dst: /usr/bin/neo
+    file_info:
+      mode: 0755
+  - src: README.md
+    dst: /usr/share/doc/neollmagent/README.md
+  - src: LICENSE
+    dst: /usr/share/doc/neollmagent/LICENSE
+  - src: docs
+    dst: /usr/share/doc/neollmagent/docs
+    type: tree

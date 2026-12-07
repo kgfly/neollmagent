@@ -1,0 +1,59 @@
+name: Checks
+
+# Extra checks that only need to run once, not per OS: the long-tail grammar
+# features, the MSRV build, and license/advisory auditing. The per-OS gate is
+# pr.yml.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lang-all:
+    name: Optional grammars
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test with every tree-sitter grammar
+        run: cargo test -p neo-repomap --features lang-all
+
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      # The exact version must match Cargo.toml's `rust-version`.
+      - name: Install the minimum supported Rust
+        run: rustup toolchain install 1.90 --profile minimal
+      # There is a single build profile, so the declared MSRV has to cover the
+      # whole dependency graph, LanceDB included.
+      #
+      # `+1.90` is required because rust-toolchain.toml pins `stable` for
+      # everything else in the repository.
+      - name: Install protoc
+        uses: arduino/setup-protoc@v3
+      - name: Build on the minimum supported Rust
+        run: cargo +1.90 build --workspace --all-targets
+
+  cargo-deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2

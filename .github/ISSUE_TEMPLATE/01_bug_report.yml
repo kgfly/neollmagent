@@ -1,0 +1,111 @@
+name: Bug Report
+description: Report a bug in NeoLLMAgent
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Please search the existing (open and closed) issues before filing —
+        and if this is about *search results being wrong or missing*, include
+        the output of `neo index status` (it shows the live vector backend and
+        cache counts).
+
+  - type: checkboxes
+    id: duplicate-check
+    attributes:
+      label: Duplicate check
+      options:
+        - label: I have searched existing open and closed issues.
+          required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: NeoLLMAgent version
+      description: "Output of `neo --version`"
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: arch
+    attributes:
+      label: CPU architecture
+      options:
+        - x64 / amd64
+        - arm64
+        - other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - WSL
+    validations:
+      required: true
+
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Vector backend
+      description: "`neo index status` prints this; it is `lancedb` in the default build."
+      options:
+        - lancedb
+        - sqlite
+        - not sure
+    validations:
+      required: true
+
+  - type: input
+    id: install
+    attributes:
+      label: How did you get the binary?
+      description: Release archive, `cargo install --path crates/neo-cli`, `cargo run`, …
+      placeholder: "cargo install --path crates/neo-cli"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands, smallest repository you can reproduce it in.
+      placeholder: |
+        1. cd into a project
+        2. `neo index rebuild`
+        3. `neo query "..."` prints nothing
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include the full output, and any panic backtrace (`RUST_BACKTRACE=1`).
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: "Output of `neo config show` (redact anything private)."
+      render: toml
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else

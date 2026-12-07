@@ -1,0 +1,28 @@
+[package]
+name = "neo-tools"
+description = "Built-in tools for NeoLLMAgent: file, search, shell, web, todo and symbol-index tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "neo_tools"
+path = "src/lib.rs"
+
+[dependencies]
+neo-protocol = { path = "../neo-protocol" }
+neo-repomap = { path = "../neo-repomap" }
+neo-semantic = { path = "../neo-semantic", default-features = false }
+globset.workspace = true
+ignore.workspace = true
+neo-llm = { path = "../neo-llm" }
+regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

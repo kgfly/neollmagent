@@ -1,0 +1,29 @@
+[package]
+name = "neo-semantic"
+description = "Semantic (embedding) code index with LanceDB vector storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "neo_semantic"
+path = "src/lib.rs"
+
+[dependencies]
+neo-repomap = { path = "../neo-repomap" }
+arrow-array = "57"
+arrow-schema = "57"
+lancedb = "0.26"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+futures = "0.3"
+ignore.workspace = true
+rayon.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tree-sitter.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

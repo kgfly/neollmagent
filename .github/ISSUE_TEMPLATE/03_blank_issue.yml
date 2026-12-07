@@ -1,0 +1,9 @@
+name: Blank Issue
+description: Anything that does not fit the templates
+body:
+  - type: textarea
+    id: body
+    attributes:
+      label: Description
+    validations:
+      required: true

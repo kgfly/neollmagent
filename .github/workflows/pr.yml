@@ -1,0 +1,131 @@
+name: PR
+
+# Pull-request gate: format + clippy + tests on all three OSes, plus a
+# coverage floor on Linux. Once branch protection requires these checks, a red
+# run blocks the merge.
+
+on:
+  pull_request:
+    branches: [main]
+  # Also run on pushes to main so the checks have a baseline history and show
+  # up in the branch-protection status-check picker.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to the same PR cancels the previous, still-running check.
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}-pr
+
+      # lance-encoding (the vector store) generates protobuf bindings in a
+      # build script, so protoc must be on PATH.
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Formatting is platform-independent -- checking it on all three OSes
+      # would just be the same assertion three times. Check it once, on Linux.
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --all-targets
+
+      # Debug build only: the release profile uses fat LTO (minutes per target)
+      # and is exercised by build-matrix.yml for nightlies and tagged releases.
+      - name: Build
+        run: cargo build --workspace
+
+      - name: Smoke test the binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="$PWD/target/debug/neo"
+          [ "${RUNNER_OS}" = "Windows" ] && bin="$PWD/target/debug/neo.exe"
+          "$bin" --version
+          "$bin" --help > /dev/null
+          # Both caches must come up from nothing in a scratch project.
+          scratch="${RUNNER_TEMP}/neo-smoke"
+          rm -rf "$scratch" && mkdir -p "$scratch/src"
+          printf 'pub fn smoke() -> u32 { 1 }\n' > "$scratch/src/lib.rs"
+          ( cd "$scratch" && "$bin" index rebuild && "$bin" index status )
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: coverage
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: taiki-e/install-action@cargo-llvm-cov
+
+      # Coverage is enforced on Linux only, deliberately: it is the runner whose
+      # toolchain we control most tightly, so a platform quirk cannot move the
+      # number. See docs/developer.md §7.
+      - name: Enforce minimum line coverage
+        env:
+          # Measured 78.1% when this gate was added; never lower it to unblock
+          # a PR, only raise it when coverage improves.
+          MIN_COVERAGE: '75'
+        run: |
+          set -euo pipefail
+          cargo llvm-cov --workspace --summary-only --json \
+            --output-path coverage.json > /dev/null
+          pct=$(python3 - <<'PY'
+          import json
+          data = json.load(open("coverage.json"))["data"][0]["totals"]["lines"]
+          print(f"{data['percent']:.2f}")
+          PY
+          )
+          echo "Total line coverage: ${pct}% (minimum: ${MIN_COVERAGE}%)"
+          echo "### Coverage: ${pct}% (min ${MIN_COVERAGE}%)" >> "$GITHUB_STEP_SUMMARY"
+          awk -v p="$pct" -v m="$MIN_COVERAGE" 'BEGIN { exit !((p+0) >= (m+0)) }' || {
+            echo "::error::Coverage ${pct}% is below the required ${MIN_COVERAGE}%"
+            exit 1
+          }
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-json
+          path: coverage.json
+          if-no-files-found: error

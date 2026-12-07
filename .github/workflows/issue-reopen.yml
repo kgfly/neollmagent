@@ -1,0 +1,47 @@
+name: Allow author to reopen issue
+
+on:
+  issues:
+    types: [closed]
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  # Tell the author the command exists. Without this the feature is
+  # undiscoverable -- nobody types a command they've never been shown.
+  hint:
+    if: github.event_name == 'issues' && !github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post reopen hint
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUM: ${{ github.event.issue.number }}
+          AUTHOR: ${{ github.event.issue.user.login }}
+        run: |
+          gh issue comment "$ISSUE_NUM" -R "$REPO" --body \
+            "@${AUTHOR} — if this isn't resolved, comment \`/reopen\` and I'll reopen it for you."
+
+  reopen:
+    if: >-
+      github.event_name == 'issue_comment'
+      && github.event.issue.state == 'closed'
+      && github.event.comment.user.login == github.event.issue.user.login
+      && startsWith(github.event.comment.body, '/reopen')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reopen issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUM: ${{ github.event.issue.number }}
+        run: gh issue reopen "$ISSUE_NUM" -R "$REPO"
+      - name: React to acknowledge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMENT_URL: ${{ github.event.comment.url }}
+        run: gh api "$COMMENT_URL/reactions" -f content='+1'

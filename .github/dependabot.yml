@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # Rust dependencies (workspace Cargo.toml + Cargo.lock).
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # The tree-sitter grammars move together; one PR instead of twenty.
+      tree-sitter:
+        patterns:
+          - "tree-sitter*"
+      # LanceDB/Arrow/DataFusion must agree with each other, so bump them as one.
+      lance:
+        patterns:
+          - "lance*"
+          - "arrow*"
+          - "datafusion*"
+          - "lancedb"
+
+  # GitHub Actions used by the workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

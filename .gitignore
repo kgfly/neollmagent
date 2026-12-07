@@ -22,3 +22,16 @@ rustc-ice-*.txt
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# NeoLLMAgent code caches (regenerate with `neo index rebuild`)
+.neollmagent/
+
+# coverage reports
+coverage.json
+lcov.info
+
+# packaging scratch space (see packaging/ and .github/workflows/package.yml)
+stage/
+dist/
+pkgroot/
+packaging/windows/Output/

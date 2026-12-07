@@ -1,0 +1,91 @@
+name: Build matrix
+
+# Reusable workflow (workflow_call): builds the `neo` binary natively on all
+# 5 OS/arch combinations and uploads one archive artifact per combination.
+#
+# Why native runners instead of cross-compiling: the build links LanceDB (which
+# generates protobuf bindings at build time) and rusqlite's bundled SQLite (a
+# real C compile), so a native toolchain is far more reliable than a cross
+# sysroot. GitHub's standard runners cover all 5 combinations.
+#
+# Shared by nightly.yml and release.yml so this logic exists exactly once.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Version stamped into archive names (e.g. 1.2.3 or nightly-20250101).'
+        required: false
+        default: 'dev'
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.goos }}-${{ matrix.goarch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,    goos: linux,   goarch: amd64 }
+          - { os: ubuntu-24.04-arm, goos: linux,   goarch: arm64 }
+          - { os: windows-latest,   goos: windows, goarch: amd64 }
+          - { os: macos-latest,     goos: darwin,  goarch: arm64 }
+          - { os: macos-15-intel,   goos: darwin,  goarch: amd64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # lance-encoding generates protobuf bindings at build time.
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.goos }}-${{ matrix.goarch }}
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p neo-cli
+
+      # .zip for Windows, .tar.gz everywhere else -- what each platform's users
+      # expect, and what package.yml downstream assumes. The archive root holds
+      # the binary plus the docs people need offline.
+      - name: Archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=""
+          [ "${{ matrix.goos }}" = "windows" ] && exe=".exe"
+          archive="neollmagent_${{ inputs.version }}_${{ matrix.goos }}_${{ matrix.goarch }}"
+          dir="${archive}"
+          mkdir -p "dist/${dir}"
+          cp "target/release/neo${exe}" "dist/${dir}/"
+          cp README.md LICENSE "dist/${dir}/"
+          cp -r docs "dist/${dir}/docs"
+          cd dist
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            7z a "${archive}.zip" "${dir}/" > /dev/null
+          else
+            tar czf "${archive}.tar.gz" "${dir}/"
+          fi
+          rm -rf "${dir}"
+          ls -l
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

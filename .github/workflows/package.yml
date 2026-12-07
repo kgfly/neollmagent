@@ -1,0 +1,211 @@
+name: Package
+
+# Reusable workflow (workflow_call): turns the raw binaries from
+# build-matrix.yml into OS-native installers -- .deb/.rpm (nfpm), Arch
+# .pkg.tar.zst, Windows -setup.exe (Inno Setup), and macOS .dmg (hdiutil).
+# Called by release.yml and nightly.yml after the build matrix.
+#
+# Everything here is unsigned: code signing needs a paid Apple developer
+# account and a paid Windows certificate. See docs/ci-cd.md for what signing
+# would add.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Release version, without the leading v (e.g. 1.2.3).'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  linux-packages:
+    name: .deb / .rpm (${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-linux-${{ matrix.goarch }}
+          path: incoming
+
+      - name: Install nfpm
+        run: |
+          set -euo pipefail
+          echo 'deb [trusted=yes] https://repo.goreleaser.com/apt/ /' \
+            | sudo tee /etc/apt/sources.list.d/goreleaser.list
+          sudo apt-get update
+          sudo apt-get install -y nfpm
+
+      - name: Stage binary
+        run: |
+          set -euo pipefail
+          mkdir -p stage
+          tar xzf incoming/*.tar.gz --strip-components=1 -C stage
+          chmod +x stage/neo
+          ls -l stage
+
+      - name: Build packages
+        env:
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          # Debian/RPM versions must start with a digit. Nightly tags like
+          # "nightly-20250101" need a numeric prefix.
+          FILE_VERSION="$VERSION"
+          PKG_VERSION="$VERSION"
+          if ! [[ "$PKG_VERSION" =~ ^[0-9] ]]; then
+            PKG_VERSION="0.0.0~${PKG_VERSION}"
+          fi
+          export VERSION="$PKG_VERSION"
+          mkdir -p dist
+          nfpm package -f packaging/nfpm.yaml -p deb -t dist/
+          nfpm package -f packaging/nfpm.yaml -p rpm -t dist/
+          # Use the original version string for filenames so they stay
+          # consistent with the other platform packages.
+          cd dist
+          for f in *.deb; do mv "$f" "neollmagent_${FILE_VERSION}_linux_${ARCH}.deb"; done
+          for f in *.rpm; do mv "$f" "neollmagent_${FILE_VERSION}_linux_${ARCH}.rpm"; done
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  linux-arch:
+    name: Arch .pkg.tar.zst (${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-linux-${{ matrix.goarch }}
+          path: incoming
+
+      - name: Build .pkg.tar.zst
+        env:
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          mkdir -p stage dist
+
+          tar xzf incoming/*.tar.gz --strip-components=1 -C stage
+          chmod +x stage/neo
+
+          if [ "$ARCH" = "amd64" ]; then pkgarch="x86_64"; else pkgarch="aarch64"; fi
+
+          # Arch version strings must start with a digit and carry no dash: a
+          # tag like "nightly-20250101" becomes 0.0.0.nightly.20250101.
+          pkgver="$VERSION"
+          if ! [[ "$pkgver" =~ ^[0-9] ]]; then pkgver="0.0.0.${pkgver//-/.}"; fi
+
+          pkgdir="$(pwd)/pkgroot"
+          rm -rf "$pkgdir"
+          mkdir -p "$pkgdir/usr/bin" "$pkgdir/usr/share/doc/neollmagent"
+          cp stage/neo "$pkgdir/usr/bin/"
+          cp stage/README.md stage/LICENSE "$pkgdir/usr/share/doc/neollmagent/"
+          cp -r stage/docs "$pkgdir/usr/share/doc/neollmagent/"
+
+          {
+            printf 'pkgname = neollmagent\n'
+            printf 'pkgver = %s-1\n' "$pkgver"
+            printf 'pkgdesc = Terminal-first AI coding agent with a symbol cache and a semantic cache\n'
+            printf 'url = https://github.com/kgfly/neollmagent\n'
+            printf 'arch = %s\n' "$pkgarch"
+            printf 'license = MIT\n'
+            printf 'packager = kgfly <noreply@github.com>\n'
+            printf 'builddate = %s\n' "$(date +%s)"
+            printf 'size = %s\n' "$(du -sb "$pkgdir/usr" | cut -f1)"
+          } > .PKGINFO
+
+          cd "$pkgdir"
+          cp ../.PKGINFO .
+          tar cf "../dist/neollmagent_${VERSION}_linux_${ARCH}.pkg.tar.zst" \
+            --zstd .PKGINFO usr/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-arch-${{ matrix.goarch }}
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-installer:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-windows-amd64
+          path: incoming
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Stage binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p stage
+          unzip -o incoming/*.zip -d stage
+          # Flatten the subdirectory created by the archive step.
+          mv stage/neollmagent_*/* stage/ 2>/dev/null || true
+          ls -l stage
+
+      - name: Compile installer
+        run: |
+          iscc /DMyAppVersion="${{ inputs.version }}" /DMyAppArch="amd64" packaging/windows/neollmagent.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows-amd64
+          path: packaging/windows/Output/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  macos-dmg:
+    name: macOS .dmg (${{ matrix.goarch }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-darwin-${{ matrix.goarch }}
+          path: incoming
+
+      - name: Build .dmg
+        env:
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ matrix.goarch }}
+        run: bash packaging/macos/make-dmg.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-darwin-${{ matrix.goarch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 7
