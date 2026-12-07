@@ -97,7 +97,7 @@ jobs:
       # NOTE: this is NOT macOS notarization or Windows Authenticode signing;
       # it does not remove Gatekeeper/SmartScreen warnings.
       - name: Generate build provenance attestations
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: 'dist/*'
 
