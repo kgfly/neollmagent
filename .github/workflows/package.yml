@@ -76,7 +76,7 @@ jobs:
           for f in *.rpm; do mv "$f" "neollmagent_${FILE_VERSION}_linux_${ARCH}.rpm"; done
           ls -l
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-linux-${{ matrix.goarch }}
           path: dist/*
@@ -140,7 +140,7 @@ jobs:
           tar cf "../dist/neollmagent_${VERSION}_linux_${ARCH}.pkg.tar.zst" \
             --zstd .PKGINFO usr/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-arch-${{ matrix.goarch }}
           path: dist/*.pkg.tar.zst
@@ -175,7 +175,7 @@ jobs:
         run: |
           iscc /DMyAppVersion="${{ inputs.version }}" /DMyAppArch="amd64" packaging/windows/neollmagent.iss
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-windows-amd64
           path: packaging/windows/Output/*.exe
@@ -203,7 +203,7 @@ jobs:
           ARCH: ${{ matrix.goarch }}
         run: bash packaging/macos/make-dmg.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-darwin-${{ matrix.goarch }}
           path: dist/*.dmg
