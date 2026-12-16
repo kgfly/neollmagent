@@ -328,7 +328,7 @@ mod tests {
             max_output_tokens: None,
         });
         assert_eq!(settings.context_window("custom"), 4096);
-        assert!(settings.context_window("unknown-model").is_none_or(|w| w > 0));
+        assert!(settings.context_window("unknown-model") > 0);
     }
 
     #[test]

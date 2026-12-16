@@ -1,6 +1,6 @@
 //! The Gemini `:generateContent` wire format.
 
-use neo_protocol::{AgentError, FinishReason, Message, Result, Role, Usage, truncate_middle};
+use neo_protocol::{AgentError, FinishReason, Result, Role, Usage, truncate_middle};
 use serde_json::{Value, json};
 
 use crate::http::Http;
@@ -192,7 +192,8 @@ impl Provider for GeminiProvider {
             if !turn.text.is_empty() {
                 sink(Delta::Text(turn.text.clone()));
             }
-            turn.finish.get_or_insert_with(|| turn.finish_reason());
+            let finish = turn.finish_reason();
+            turn.finish.get_or_insert(finish);
             Ok(turn)
         }
     }
@@ -343,7 +344,7 @@ impl Accumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use neo_protocol::{Part, ToolCallId};
+    use neo_protocol::{Message, Part, ToolCallId};
 
     fn provider() -> GeminiProvider {
         let mut settings = ProviderSettings::new("gemini", ProviderKind::Gemini);

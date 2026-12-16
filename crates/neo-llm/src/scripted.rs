@@ -98,9 +98,7 @@ impl Provider for ScriptedProvider {
             .lock()
             .map_err(|_| AgentError::agent("scripted provider lock poisoned"))?
             .pop_front()
-            .ok_or_else(|| {
-                AgentError::agent("scripted provider ran out of turns").retryable()
-            })?;
+            .ok_or_else(|| AgentError::agent("scripted provider ran out of turns").retryable())?;
 
         if !turn.text.is_empty() {
             sink(Delta::Text(turn.text.clone()));
@@ -135,30 +133,34 @@ mod tests {
             ScriptedProvider::text_turn("done"),
         ]);
         let mut seen = String::new();
-        let mut sink = |delta: Delta| {
-            if let Delta::Text(text) = delta {
-                seen.push_str(&text);
-            }
-        };
-        let first = provider.complete(&request("go"), &mut sink).unwrap();
-        assert_eq!(first.tool_calls[0].name, "read");
-        let second = provider.complete(&request("go"), &mut sink).unwrap();
-        assert_eq!(second.text, "done");
+        {
+            let mut sink = |delta: Delta| {
+                if let Delta::Text(text) = delta {
+                    seen.push_str(&text);
+                }
+            };
+            let first = provider.complete(&request("go"), &mut sink).unwrap();
+            assert_eq!(first.tool_calls[0].name, "read");
+            let second = provider.complete(&request("go"), &mut sink).unwrap();
+            assert_eq!(second.text, "done");
+            let error = provider.complete(&request("go"), &mut sink).unwrap_err();
+            assert!(error.is_retryable());
+        }
         assert_eq!(seen, "done");
-        let error = provider.complete(&request("go"), &mut sink).unwrap_err();
-        assert!(error.is_retryable());
     }
 
     #[test]
     fn echo_mode_answers_with_the_prompt() {
         let provider = ScriptedProvider::echo();
         let mut seen = String::new();
-        let mut sink = |delta: Delta| {
-            if let Delta::Text(text) = delta {
-                seen.push_str(&text);
-            }
+        let turn = {
+            let mut sink = |delta: Delta| {
+                if let Delta::Text(text) = delta {
+                    seen.push_str(&text);
+                }
+            };
+            provider.complete(&request("ping"), &mut sink).unwrap()
         };
-        let turn = provider.complete(&request("ping"), &mut sink).unwrap();
         assert_eq!(turn.text, "scripted echo: ping");
         assert_eq!(seen, turn.text);
         assert_eq!(provider.name(), "scripted");

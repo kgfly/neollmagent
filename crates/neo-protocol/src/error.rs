@@ -116,8 +116,14 @@ mod tests {
     #[test]
     fn kinds_map_to_exit_codes() {
         assert_eq!(AgentError::config("x").exit_code(), ExitCode::ConfigError);
-        assert_eq!(AgentError::provider("x").exit_code(), ExitCode::ProviderError);
-        assert_eq!(AgentError::approval("x").exit_code(), ExitCode::ApprovalDenied);
+        assert_eq!(
+            AgentError::provider("x").exit_code(),
+            ExitCode::ProviderError
+        );
+        assert_eq!(
+            AgentError::approval("x").exit_code(),
+            ExitCode::ApprovalDenied
+        );
         assert_eq!(AgentError::limit("x").exit_code(), ExitCode::LimitExceeded);
         assert_eq!(AgentError::agent("x").exit_code(), ExitCode::AgentError);
     }

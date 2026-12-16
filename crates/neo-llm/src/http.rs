@@ -95,8 +95,9 @@ impl Http {
                         attempt += 1;
                         continue;
                     }
-                    return Err(AgentError::provider(format!("request failed: {error}"))
-                        .retryable());
+                    return Err(
+                        AgentError::provider(format!("request failed: {error}")).retryable()
+                    );
                 }
             }
         }
@@ -144,8 +145,9 @@ impl Http {
                         attempt += 1;
                         continue;
                     }
-                    return Err(AgentError::provider(format!("request failed: {error}"))
-                        .retryable());
+                    return Err(
+                        AgentError::provider(format!("request failed: {error}")).retryable()
+                    );
                 }
             }
         }
@@ -200,7 +202,7 @@ impl SseReader {
                 if !data.is_empty() {
                     data.push('\n');
                 }
-                data.push_str(rest.strip_prefix(' ').unwrap_or(rest));
+                data.push_str(rest.trim_start());
             }
         }
     }
@@ -236,9 +238,7 @@ fn status_error(status: u16, body: &str) -> AgentError {
         ));
     }
     if status == 404 {
-        return AgentError::provider(format!(
-            "endpoint or model not found (HTTP 404): {detail}"
-        ));
+        return AgentError::provider(format!("endpoint or model not found (HTTP 404): {detail}"));
     }
     let error = AgentError::provider(format!("provider returned HTTP {status}: {detail}"));
     if is_retryable(status) {

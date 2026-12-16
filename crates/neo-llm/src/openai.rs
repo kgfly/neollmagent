@@ -4,9 +4,7 @@
 //! DeepSeek, Groq, Mistral, Together, xAI, LM Studio, vLLM) plus the local
 //! Ollama daemon through its `/v1` path.
 
-use neo_protocol::{
-    AgentError, FinishReason, Message, Part, Result, Role, Usage, truncate_middle,
-};
+use neo_protocol::{AgentError, FinishReason, Message, Result, Role, Usage, truncate_middle};
 use serde_json::{Value, json};
 
 use crate::http::Http;
@@ -143,7 +141,8 @@ impl Provider for OpenAiProvider {
             if !turn.reasoning.is_empty() {
                 sink(Delta::Reasoning(turn.reasoning.clone()));
             }
-            turn.finish.get_or_insert_with(|| turn.finish_reason());
+            let finish = turn.finish_reason();
+            turn.finish.get_or_insert(finish);
             Ok(turn)
         }
     }
@@ -459,6 +458,7 @@ impl Accumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neo_protocol::Part;
 
     fn provider() -> OpenAiProvider {
         let mut settings = ProviderSettings::new("openai", ProviderKind::OpenAi);
@@ -503,7 +503,12 @@ mod tests {
         let body = provider.request_body(&request);
         assert_eq!(body["messages"][0]["role"], "tool");
         assert_eq!(body["messages"][0]["tool_call_id"], "call-1");
-        assert!(body["messages"][0]["content"].as_str().unwrap().starts_with("ERROR"));
+        assert!(
+            body["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .starts_with("ERROR")
+        );
     }
 
     #[test]

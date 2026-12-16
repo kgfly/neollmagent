@@ -11,7 +11,7 @@ name = "neo_semantic"
 path = "src/lib.rs"
 
 [dependencies]
-neo-repomap = { path = "../neo-repomap" }
+neo-repomap = { version = "0.1.0", path = "../neo-repomap" }
 arrow-array = "57"
 arrow-schema = "57"
 lancedb = "0.26"

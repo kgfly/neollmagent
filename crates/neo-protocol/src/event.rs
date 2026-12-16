@@ -71,7 +71,11 @@ pub enum AgentEvent {
     /// The model's answer is complete but tool results may still follow.
     AssistantMessage { text: String },
     /// The whole run finished.
-    Completed { text: String, usage: Usage, turns: u32 },
+    Completed {
+        text: String,
+        usage: Usage,
+        turns: u32,
+    },
     /// The run failed; `code` is the process exit code.
     Failed { message: String, code: i32 },
 }

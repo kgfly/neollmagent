@@ -130,13 +130,19 @@ impl Tool for Bash {
                     std::thread::sleep(Duration::from_millis(25));
                 }
                 Err(error) => {
-                    return Ok(ToolResult::error(format!("waiting for the command: {error}")));
+                    return Ok(ToolResult::error(format!(
+                        "waiting for the command: {error}"
+                    )));
                 }
             }
         };
         // The pipes are closed once the child exits; collect what it wrote.
-        let out = stdout.and_then(|handle| handle.join().ok()).unwrap_or_default();
-        let err = stderr.and_then(|handle| handle.join().ok()).unwrap_or_default();
+        let out = stdout
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
+        let err = stderr
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
 
         let elapsed = started.elapsed();
         let mut body = String::new();
@@ -251,9 +257,7 @@ mod tests {
     #[test]
     fn bash_returns_stdout_and_exit_zero() {
         let (_dir, ctx) = ctx();
-        let result = Bash
-            .run(&ctx, &json!({"command": "echo hello"}))
-            .unwrap();
+        let result = Bash.run(&ctx, &json!({"command": "echo hello"})).unwrap();
         assert!(!result.is_error);
         assert!(result.content.contains("exit 0"));
         assert!(result.content.contains("hello"));
@@ -285,7 +289,10 @@ mod tests {
     fn bash_extra_env_is_visible_to_the_command() {
         let (_dir, ctx) = ctx();
         let result = Bash
-            .run(&ctx, &json!({"command": "echo \"$NEO_TEST\"", "env": {"NEO_TEST": "yes"}}))
+            .run(
+                &ctx,
+                &json!({"command": "echo \"$NEO_TEST\"", "env": {"NEO_TEST": "yes"}}),
+            )
             .unwrap();
         assert!(result.content.contains("yes"));
     }
@@ -293,7 +300,11 @@ mod tests {
     #[test]
     fn bash_times_out() {
         let (_dir, ctx) = ctx();
-        let command = if cfg!(windows) { "ping -n 10 127.0.0.1 >nul" } else { "sleep 5" };
+        let command = if cfg!(windows) {
+            "ping -n 10 127.0.0.1 >nul"
+        } else {
+            "sleep 5"
+        };
         let result = Bash
             .run(&ctx, &json!({"command": command, "timeout_ms": 1000}))
             .unwrap();

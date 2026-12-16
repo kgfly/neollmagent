@@ -65,7 +65,10 @@ impl Tool for WebFetch {
 
     fn plan(&self, args: &Value) -> Result<ToolPlan> {
         Ok(ToolPlan {
-            summary: format!("web_fetch {}", arg_opt_str(args, "url").unwrap_or("<missing>")),
+            summary: format!(
+                "web_fetch {}",
+                arg_opt_str(args, "url").unwrap_or("<missing>")
+            ),
             mutating: false,
             path: None,
         })
@@ -199,8 +202,8 @@ pub fn html_to_text(html: &str) -> String {
                 continue;
             }
             "br" => out.push('\n'),
-            "p" | "div" | "section" | "article" | "li" | "tr" | "pre" | "blockquote"
-            | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "table" | "ul" | "ol" => {
+            "p" | "div" | "section" | "article" | "li" | "tr" | "pre" | "blockquote" | "h1"
+            | "h2" | "h3" | "h4" | "h5" | "h6" | "table" | "ul" | "ol" => {
                 if closing || lowered.ends_with('/') {
                     out.push('\n');
                 } else {
@@ -216,10 +219,12 @@ pub fn html_to_text(html: &str) -> String {
             }
             "td" | "th" => out.push(' '),
             _ => {
-                if !closing && !lowered.ends_with('/') && name == "img" {
-                    if let Some(alt) = attribute(&tag, "alt") {
-                        out.push_str(&format!("[{alt}]"));
-                    }
+                if !closing
+                    && !lowered.ends_with('/')
+                    && name == "img"
+                    && let Some(alt) = attribute(&tag, "alt")
+                {
+                    out.push_str(&format!("[{alt}]"));
                 }
             }
         }
@@ -236,7 +241,12 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
         let inner = &rest[1..];
         return Some(inner.split(quote).next().unwrap_or_default().to_string());
     }
-    Some(rest.split_whitespace().next().unwrap_or_default().to_string())
+    Some(
+        rest.split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .to_string(),
+    )
 }
 
 fn decode_entities(text: &str) -> String {
@@ -338,9 +348,12 @@ mod tests {
 
     #[test]
     fn nested_skip_tags_do_not_leak_content() {
-        let text = html_to_text("<div><script>a<script>b</script>c</script>visible</div>");
-        assert!(!text.contains('a'));
-        assert!(!text.contains('b'));
+        let text = html_to_text(
+            "<div><script>hidden-a<script>hidden-b</script>hidden-c</script>visible</div>",
+        );
+        assert!(!text.contains("hidden-a"));
+        assert!(!text.contains("hidden-b"));
+        assert!(!text.contains("hidden-c"));
         assert!(text.contains("visible"));
     }
 
@@ -359,7 +372,10 @@ mod tests {
 
     #[test]
     fn slice_chars_reports_when_more_remains() {
-        assert_eq!(slice_chars("abcdef", 2, Some(3)), "cde\n…(more content; raise `start` to continue)");
+        assert_eq!(
+            slice_chars("abcdef", 2, Some(3)),
+            "cde\n…(more content; raise `start` to continue)"
+        );
         assert_eq!(slice_chars("abcdef", 2, None), "cdef");
         assert_eq!(slice_chars("abc", 0, Some(10)), "abc");
     }

@@ -11,8 +11,8 @@ name = "neo_config"
 path = "src/lib.rs"
 
 [dependencies]
-neo-repomap = { path = "../neo-repomap" }
-neo-semantic = { path = "../neo-semantic", default-features = false }
+neo-repomap = { version = "0.1.0", path = "../neo-repomap" }
+neo-semantic = { version = "0.1.0", path = "../neo-semantic", default-features = false }
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

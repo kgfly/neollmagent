@@ -64,7 +64,11 @@ pub struct TodoList {
 impl TodoList {
     /// Insert or replace a task by id.
     pub fn upsert(&mut self, item: TodoItem) {
-        match self.items.iter_mut().find(|existing| existing.id == item.id) {
+        match self
+            .items
+            .iter_mut()
+            .find(|existing| existing.id == item.id)
+        {
             Some(existing) => *existing = item,
             None => self.items.push(item),
         }
@@ -214,9 +218,7 @@ impl Tool for TodoWrite {
         }
         let (done, total) = list.counts();
         let rendered = list.render();
-        Ok(ToolResult::ok(format!(
-            "{rendered}\n({done}/{total} done)"
-        )))
+        Ok(ToolResult::ok(format!("{rendered}\n({done}/{total} done)")))
     }
 }
 
@@ -257,8 +259,14 @@ mod tests {
 
     #[test]
     fn statuses_parse_documented_spellings() {
-        assert_eq!(TodoStatus::parse("in_progress"), Some(TodoStatus::InProgress));
-        assert_eq!(TodoStatus::parse("in-progress"), Some(TodoStatus::InProgress));
+        assert_eq!(
+            TodoStatus::parse("in_progress"),
+            Some(TodoStatus::InProgress)
+        );
+        assert_eq!(
+            TodoStatus::parse("in-progress"),
+            Some(TodoStatus::InProgress)
+        );
         assert_eq!(TodoStatus::parse("done"), Some(TodoStatus::Done));
         assert_eq!(TodoStatus::parse("nonsense"), None);
     }
@@ -299,17 +307,30 @@ mod tests {
         assert!(TodoWrite.run(&ctx, &json!({})).is_err());
         assert!(
             TodoWrite
-                .run(&ctx, &json!({"todos": [{"id": "a", "title": "x", "status": "weird"}]}))
+                .run(
+                    &ctx,
+                    &json!({"todos": [{"id": "a", "title": "x", "status": "weird"}]})
+                )
                 .is_err()
         );
-        assert!(TodoWrite.run(&ctx, &json!({"todos": [{"id": "", "title": "x"}]})).is_err());
+        assert!(
+            TodoWrite
+                .run(&ctx, &json!({"todos": [{"id": "", "title": "x"}]}))
+                .is_err()
+        );
     }
 
     #[test]
     fn read_renders_statuses_and_progress() {
         let dir = tempfile::tempdir().unwrap();
         let ctx = ToolContext::new(dir.path(), SandboxMode::WorkspaceWrite);
-        assert!(TodoRead.run(&ctx, &json!({})).unwrap().content.contains("empty"));
+        assert!(
+            TodoRead
+                .run(&ctx, &json!({}))
+                .unwrap()
+                .content
+                .contains("empty")
+        );
         TodoWrite
             .run(
                 &ctx,

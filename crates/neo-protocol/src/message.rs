@@ -88,20 +88,20 @@ impl Message {
     }
 
     /// A message with a single text part.
-    pub fn text(role: Role, text: impl Into<String>) -> Self {
+    pub fn from_text(role: Role, text: impl Into<String>) -> Self {
         Self::new(role, vec![Part::text(text)])
     }
 
     pub fn system(text: impl Into<String>) -> Self {
-        Self::text(Role::System, text)
+        Self::from_text(Role::System, text)
     }
 
     pub fn user(text: impl Into<String>) -> Self {
-        Self::text(Role::User, text)
+        Self::from_text(Role::User, text)
     }
 
     pub fn assistant(text: impl Into<String>) -> Self {
-        Self::text(Role::Assistant, text)
+        Self::from_text(Role::Assistant, text)
     }
 
     /// Replace the identifier, used when a provider round-trips a message.
@@ -140,7 +140,11 @@ impl Message {
         self.parts
             .iter()
             .filter_map(|part| match part {
-                Part::ToolCall { id, name, arguments } => Some((id, name.as_str(), arguments)),
+                Part::ToolCall {
+                    id,
+                    name,
+                    arguments,
+                } => Some((id, name.as_str(), arguments)),
                 _ => None,
             })
             .collect()
@@ -184,7 +188,9 @@ impl Message {
             .iter()
             .map(|part| match part {
                 Part::Text { text } | Part::Reasoning { text } => text.len(),
-                Part::ToolCall { name, arguments, .. } => name.len() + arguments.to_string().len(),
+                Part::ToolCall {
+                    name, arguments, ..
+                } => name.len() + arguments.to_string().len(),
                 Part::ToolResult { name, content, .. } => name.len() + content.len(),
                 Part::Image { data, .. } => data.len() / 4,
             })

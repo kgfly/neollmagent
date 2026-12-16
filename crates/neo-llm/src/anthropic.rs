@@ -1,6 +1,6 @@
 //! The Anthropic `/v1/messages` wire format.
 
-use neo_protocol::{AgentError, FinishReason, Message, Result, Role, Usage, truncate_middle};
+use neo_protocol::{AgentError, FinishReason, Result, Role, Usage, truncate_middle};
 use serde_json::{Value, json};
 
 use crate::http::Http;
@@ -37,10 +37,7 @@ impl AnthropicProvider {
     fn headers(&self) -> Vec<(String, String)> {
         let mut headers = vec![
             ("content-type".to_string(), "application/json".to_string()),
-            (
-                "anthropic-version".to_string(),
-                API_VERSION.to_string(),
-            ),
+            ("anthropic-version".to_string(), API_VERSION.to_string()),
         ];
         if let Some(key) = self.settings.api_key.as_deref().map(str::trim)
             && !key.is_empty()
@@ -211,7 +208,8 @@ impl Provider for AnthropicProvider {
             if !turn.reasoning.is_empty() {
                 sink(Delta::Reasoning(turn.reasoning.clone()));
             }
-            turn.finish.get_or_insert_with(|| turn.finish_reason());
+            let finish = turn.finish_reason();
+            turn.finish.get_or_insert(finish);
             Ok(turn)
         }
     }
@@ -239,9 +237,12 @@ fn parse_reply(reply: &Value, model: &str) -> Result<AssistantTurn> {
 
     for (index, block) in blocks.iter().enumerate() {
         match block.get("type").and_then(Value::as_str) {
-            Some("text") => turn
-                .text
-                .push_str(block.get("text").and_then(Value::as_str).unwrap_or_default()),
+            Some("text") => turn.text.push_str(
+                block
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            ),
             Some("thinking") => turn.reasoning.push_str(
                 block
                     .get("thinking")
@@ -344,7 +345,8 @@ impl Accumulator {
                         .unwrap_or_default()
                         .to_string();
                     while self.calls.len() <= index {
-                        self.calls.push((String::new(), String::new(), String::new()));
+                        self.calls
+                            .push((String::new(), String::new(), String::new()));
                     }
                     self.calls[index] = (id, name, String::new());
                 }
@@ -374,8 +376,11 @@ impl Accumulator {
                             if let Some(slot) = self.calls.get_mut(index) {
                                 slot.2.push_str(partial);
                             } else {
-                                self.calls
-                                    .push((String::new(), String::new(), partial.to_string()));
+                                self.calls.push((
+                                    String::new(),
+                                    String::new(),
+                                    partial.to_string(),
+                                ));
                             }
                         }
                     }
@@ -440,7 +445,7 @@ impl Accumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use neo_protocol::{Part, ToolCallId};
+    use neo_protocol::{Message, Part, ToolCallId};
 
     fn provider() -> AnthropicProvider {
         let mut settings = ProviderSettings::new("anthropic", ProviderKind::Anthropic);
@@ -566,6 +571,9 @@ mod tests {
             ],
         )];
         let body = provider.request_body(&request);
-        assert_eq!(body["messages"][0]["content"][1]["source"]["media_type"], "image/png");
+        assert_eq!(
+            body["messages"][0]["content"][1]["source"]["media_type"],
+            "image/png"
+        );
     }
 }

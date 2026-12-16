@@ -79,10 +79,7 @@ impl Tool for SymbolSearch {
     }
 
     fn run(&self, ctx: &ToolContext, args: &Value) -> Result<ToolResult> {
-        let output = self
-            .tools
-            .dispatch(self.name(), args)
-            .map_err(map_error)?;
+        let output = self.tools.dispatch(self.name(), args).map_err(map_error)?;
         Ok(finish(ctx, self.name(), output))
     }
 }
@@ -102,10 +99,7 @@ impl Tool for SymbolRefs {
     }
 
     fn run(&self, ctx: &ToolContext, args: &Value) -> Result<ToolResult> {
-        let output = self
-            .tools
-            .dispatch(self.name(), args)
-            .map_err(map_error)?;
+        let output = self.tools.dispatch(self.name(), args).map_err(map_error)?;
         Ok(finish(ctx, self.name(), output))
     }
 }
@@ -125,10 +119,7 @@ impl Tool for FileOutline {
     }
 
     fn run(&self, ctx: &ToolContext, args: &Value) -> Result<ToolResult> {
-        let output = self
-            .tools
-            .dispatch(self.name(), args)
-            .map_err(map_error)?;
+        let output = self.tools.dispatch(self.name(), args).map_err(map_error)?;
         Ok(finish(ctx, self.name(), output))
     }
 }
@@ -148,10 +139,7 @@ impl Tool for RepoMap {
     }
 
     fn run(&self, ctx: &ToolContext, args: &Value) -> Result<ToolResult> {
-        let output = self
-            .tools
-            .dispatch(self.name(), args)
-            .map_err(map_error)?;
+        let output = self.tools.dispatch(self.name(), args).map_err(map_error)?;
         Ok(finish(ctx, self.name(), output))
     }
 }
@@ -218,9 +206,8 @@ impl Tool for SemanticSearch {
         if let Some(limit) = arg_usize(args, "limit") {
             config.n_final = Some(limit.max(1));
         }
-        let hits = retrieve(&self.index, query, &config, ASSUMED_CONTEXT).map_err(|error| {
-            AgentError::agent(format!("semantic search failed: {error}"))
-        })?;
+        let hits = retrieve(&self.index, query, &config, ASSUMED_CONTEXT)
+            .map_err(|error| AgentError::agent(format!("semantic search failed: {error}")))?;
         if hits.is_empty() {
             return Ok(ToolResult::ok(format!(
                 "no semantic matches for {query:?}; the semantic cache may be disabled or \
@@ -239,7 +226,10 @@ impl Tool for SemanticSearch {
 }
 
 fn spec_from(definitions: &[neo_repomap::tools::ToolDefinition], name: &str) -> ToolSpec {
-    match definitions.iter().find(|definition| definition.name == name) {
+    match definitions
+        .iter()
+        .find(|definition| definition.name == name)
+    {
         Some(definition) => ToolSpec {
             name: definition.name.to_string(),
             description: definition.description.to_string(),
@@ -308,7 +298,11 @@ mod tests {
             .call(&ctx, "symbol_search", &json!({"query": "render"}))
             .unwrap();
         assert!(!result.is_error);
-        assert!(result.content.contains("src.rs:1: function"), "{}", result.content);
+        assert!(
+            result.content.contains("src.rs:1: function"),
+            "{}",
+            result.content
+        );
     }
 
     #[test]
@@ -333,7 +327,10 @@ mod tests {
         let catalog = symbol_catalog(&dir);
         let names = catalog.names();
         for expected in ["symbol_search", "symbol_refs", "file_outline", "repo_map"] {
-            assert!(names.iter().any(|name| name == expected), "{expected} missing");
+            assert!(
+                names.iter().any(|name| name == expected),
+                "{expected} missing"
+            );
         }
         let spec = catalog.get("symbol_search").unwrap().spec();
         assert_eq!(spec.parameters["required"][0], "query");
@@ -356,8 +353,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let ctx = ToolContext::new(dir.path(), SandboxMode::ReadOnly);
         // Build a semantic index over an empty tree; the tool must still validate.
-        let embedder = neo_semantic::embedder_for("hash", neo_semantic::DEFAULT_DIM)
-            .expect("hash embedder");
+        let embedder =
+            neo_semantic::embedder_for("hash", neo_semantic::DEFAULT_DIM).expect("hash embedder");
         let index = SemanticIndex::open(
             dir.path(),
             embedder,

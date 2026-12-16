@@ -79,7 +79,7 @@ impl Tool for Edit {
         }
         ctx.checkpoints.snapshot(&path, self.name())?;
         std::fs::write(&path, &applied)?;
-        let count = original.matches(old).count().min(usize::MAX);
+        let count = original.matches(old).count();
         Ok(ToolResult::ok(format!(
             "edited {} ({} replacement{}, {} -> {} bytes)",
             ctx.rel(&path),
@@ -221,9 +221,8 @@ fn read_for_edit(path: &std::path::Path) -> Result<String> {
             path.display()
         )));
     }
-    std::fs::read_to_string(path).map_err(|error| {
-        AgentError::agent(format!("cannot read {}: {error}", path.display()))
-    })
+    std::fs::read_to_string(path)
+        .map_err(|error| AgentError::agent(format!("cannot read {}: {error}", path.display())))
 }
 
 /// Exact-string replace with uniqueness validation.
@@ -236,21 +235,51 @@ pub fn apply_replace(
     if old.is_empty() {
         return Err(AgentError::agent("old_string is empty"));
     }
-    let count = original.matches(old).count();
+    let positions = line_matches(original, old);
+    let count = positions.len();
     if count == 0 {
         return Err(AgentError::agent(no_match_hint(original, old)));
     }
     if count == 1 || replace_all {
-        return Ok(if replace_all {
-            original.replace(old, new)
-        } else {
-            original.replacen(old, new, 1)
-        });
+        if replace_all {
+            let mut out = String::with_capacity(original.len() + count * new.len());
+            let mut last = 0;
+            for position in positions {
+                out.push_str(&original[last..position]);
+                out.push_str(new);
+                last = position + old.len();
+            }
+            out.push_str(&original[last..]);
+            return Ok(out);
+        }
+        let position = positions[0];
+        let mut out = String::with_capacity(original.len() + new.len());
+        out.push_str(&original[..position]);
+        out.push_str(new);
+        out.push_str(&original[position + old.len()..]);
+        return Ok(out);
     }
     Err(AgentError::agent(format!(
         "old_string appears {count} times; add surrounding context to make it unique \
          or pass replace_all"
     )))
+}
+
+/// Occurrences of `old` that span whole lines (indentation must match).
+fn line_matches(original: &str, old: &str) -> Vec<usize> {
+    original
+        .match_indices(old)
+        .map(|(position, _)| position)
+        .filter(|&position| {
+            let end = position + old.len();
+            let starts_line = position == 0 || original.as_bytes()[position - 1] == b'\n';
+            let ends_line = old.ends_with('\n')
+                || end == original.len()
+                || original[end..].starts_with('\n')
+                || original[end..].starts_with("\r\n");
+            starts_line && ends_line
+        })
+        .collect()
 }
 
 /// When an exact match fails, point at the usual cause: whitespace drift.
@@ -365,8 +394,6 @@ struct Hunk {
     /// Context lines anchor the hunk; `None` in the struct means "search".
     old: Vec<String>,
     new: Vec<String>,
-    /// Line number from `@@ -a,b +c,d @@`, 1-based.
-    start: Option<usize>,
 }
 
 fn parse_patch(patch: &str) -> Result<Vec<PatchSection>> {
@@ -430,14 +457,13 @@ fn parse_patch(patch: &str) -> Result<Vec<PatchSection>> {
             continue;
         };
         match section.kind {
-            PatchKind::Add => section.lines.push(line.to_string()),
+            PatchKind::Add => section
+                .lines
+                .push(line.strip_prefix('+').unwrap_or(line).to_string()),
             PatchKind::Update => {
-                if let Some(header) = trimmed.strip_prefix("@@") {
+                if trimmed.starts_with("@@") {
                     finish_hunk(&mut current, &mut hunk)?;
-                    hunk = Some(Hunk {
-                        start: parse_hunk_start(header),
-                        ..Hunk::default()
-                    });
+                    hunk = Some(Hunk::default());
                     in_hunk = true;
                     continue;
                 }
@@ -484,16 +510,6 @@ fn finish_hunk(current: &mut Option<PatchSection>, hunk: &mut Option<Hunk>) -> R
     Ok(())
 }
 
-fn parse_hunk_start(header: &str) -> Option<usize> {
-    let minus = header.split_whitespace().find(|part| part.starts_with('-'))?;
-    let digits: String = minus
-        .chars()
-        .skip(1)
-        .take_while(|ch| ch.is_ascii_digit())
-        .collect();
-    digits.parse().ok()
-}
-
 /// Replace each hunk's `old` block with its `new` block.
 fn apply_hunks(original: &str, hunks: &[Hunk]) -> Result<String> {
     let mut lines: Vec<String> = original.lines().map(str::to_string).collect();
@@ -504,20 +520,18 @@ fn apply_hunks(original: &str, hunks: &[Hunk]) -> Result<String> {
                 index + 1
             )));
         }
-        let position = if let Some(position) = lines
+        let position = lines
             .windows(hunk.old.len())
             .position(|window| window == hunk.old.as_slice())
-        {
-            position
-        } else {
-            // Tolerate indentation drift, the most common model failure.
-            lines.windows(hunk.old.len()).position(|window| {
-                window
-                    .iter()
-                    .map(|line| line.trim())
-                    .eq(hunk.old.iter().map(|line| line.trim()))
-            })
-        };
+            .or_else(|| {
+                // Tolerate indentation drift, the most common model failure.
+                lines.windows(hunk.old.len()).position(|window| {
+                    window
+                        .iter()
+                        .map(|line| line.trim())
+                        .eq(hunk.old.iter().map(|line| line.trim()))
+                })
+            });
         let Some(position) = position else {
             return Err(AgentError::agent(format!(
                 "hunk {} ({:?} …) does not match the file",
@@ -595,7 +609,11 @@ mod tests {
                 &json!({"path": "a.rs", "old_string": "a", "new_string": "b", "replace_all": true}),
             )
             .unwrap();
-        assert!(result.content.contains("3 replacements"), "{}", result.content);
+        assert!(
+            result.content.contains("3 replacements"),
+            "{}",
+            result.content
+        );
         assert_eq!(read(&dir, "a.rs"), "b\nb\nb\n");
     }
 
@@ -725,7 +743,8 @@ mod tests {
     #[test]
     fn patch_without_sections_is_an_error() {
         let (_dir, ctx) = fixture("one\n");
-        let result = MultiEdit.run(&ctx, &json!({"patch": "*** Begin Patch\n"}))
+        let result = MultiEdit
+            .run(&ctx, &json!({"patch": "*** Begin Patch\n"}))
             .unwrap();
         assert!(result.is_error);
         assert!(result.content.contains("no `*** Update File"));

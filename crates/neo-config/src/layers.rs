@@ -284,14 +284,11 @@ fn read_layer(path: &Path) -> Result<toml::Value> {
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
     if is_json {
-        let json: serde_json::Value =
-            serde_json::from_str(&text).map_err(|error| ConfigError::Value(format!(
-                "{}: invalid JSON: {error}",
-                path.display()
-            )))?;
-        return json_to_toml(json).map_err(|error| {
-            ConfigError::Value(format!("{}: {error}", path.display()))
-        });
+        let json: serde_json::Value = serde_json::from_str(&text).map_err(|error| {
+            ConfigError::Value(format!("{}: invalid JSON: {error}", path.display()))
+        })?;
+        return json_to_toml(json)
+            .map_err(|error| ConfigError::Value(format!("{}: {error}", path.display())));
     }
     text.parse::<toml::Value>()
         .map_err(|error| ConfigError::Toml {
@@ -429,9 +426,16 @@ pub fn unknown_keys(value: &toml::Value, from_env: bool) -> Vec<String> {
 
 /// Config tables this build understands.
 pub fn known_sections() -> BTreeSet<&'static str> {
-    ["repo_map", "semantic", "embeddings", "index", "env", "profiles"]
-        .into_iter()
-        .collect()
+    [
+        "repo_map",
+        "semantic",
+        "embeddings",
+        "index",
+        "env",
+        "profiles",
+    ]
+    .into_iter()
+    .collect()
 }
 
 #[cfg(test)]

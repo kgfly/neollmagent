@@ -10,9 +10,7 @@ use neo_llm::ToolSpec;
 use neo_protocol::{AgentError, Result};
 use serde_json::{Value, json};
 
-use crate::{
-    Tool, ToolContext, ToolPlan, ToolResult, arg_bool, arg_opt_str, arg_str, arg_usize,
-};
+use crate::{Tool, ToolContext, ToolPlan, ToolResult, arg_bool, arg_opt_str, arg_str, arg_usize};
 
 /// Lines longer than this are clipped when reading (minified bundles, fixtures).
 const MAX_LINE_CHARS: usize = 2_000;
@@ -67,21 +65,39 @@ impl Tool for Read {
 
     fn run(&self, ctx: &ToolContext, args: &Value) -> Result<ToolResult> {
         let path = ctx.resolve(arg_str(args, "path")?);
-        read_file(&path, arg_usize(args, "offset"), arg_usize(args, "limit"))
+        read_file(
+            ctx,
+            &path,
+            arg_usize(args, "offset"),
+            arg_usize(args, "limit"),
+        )
     }
 }
 
 /// Shared by `read` and by tools that show a slice of a file.
-pub fn read_file(path: &Path, offset: Option<usize>, limit: Option<usize>) -> Result<ToolResult> {
-    let meta = std::fs::metadata(path).map_err(|error| {
-        AgentError::agent(match error.kind() {
-            std::io::ErrorKind::NotFound => format!("{} does not exist", path.display()),
-            std::io::ErrorKind::PermissionDenied => {
-                format!("{} is not readable (permission denied)", path.display())
-            }
-            _ => format!("cannot stat {}: {error}", path.display()),
-        })
-    })?;
+pub fn read_file(
+    ctx: &ToolContext,
+    path: &Path,
+    offset: Option<usize>,
+    limit: Option<usize>,
+) -> Result<ToolResult> {
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(ToolResult::error(format!(
+                "{} does not exist",
+                path.display()
+            )));
+        }
+        Err(error) => {
+            return Err(AgentError::agent(match error.kind() {
+                std::io::ErrorKind::PermissionDenied => {
+                    format!("{} is not readable (permission denied)", path.display())
+                }
+                _ => format!("cannot stat {}: {error}", path.display()),
+            }));
+        }
+    };
     if meta.is_dir() {
         return Ok(ToolResult::error(format!(
             "{} is a directory; use `ls` to list it",
@@ -359,7 +375,7 @@ impl Tool for Glob {
                 continue;
             }
             let relative = ctx.rel(&entry);
-            if !matcher.is_match(&relative) && !matcher.is_match(&entry.to_string_lossy()) {
+            if !matcher.is_match(&relative) && !matcher.is_match(&entry) {
                 continue;
             }
             if hits.len() == limit {
@@ -402,7 +418,10 @@ pub fn walk(root: &Path, start: &Path, depth: usize, all: bool) -> Result<Vec<Pa
         .require_git(false)
         .follow_links(false);
     if all {
-        builder.git_ignore(false).git_global(false).git_exclude(false);
+        builder
+            .git_ignore(false)
+            .git_global(false)
+            .git_exclude(false);
     }
     let mut out = Vec::new();
     for entry in builder.build() {
@@ -428,7 +447,11 @@ mod tests {
     fn fixture() -> (tempfile::TempDir, ToolContext) {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("src/deep")).unwrap();
-        std::fs::write(dir.path().join("src/lib.rs"), "fn a() {}\nfn b() {}\nfn c() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("src/lib.rs"),
+            "fn a() {}\nfn b() {}\nfn c() {}\n",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("src/deep/mod.rs"), "mod inner;\n").unwrap();
         std::fs::write(dir.path().join("README.md"), "# hi\n").unwrap();
         let ctx = ToolContext::new(dir.path(), SandboxMode::WorkspaceWrite);
@@ -444,9 +467,15 @@ mod tests {
         assert!(!all.is_error);
 
         let page = Read
-            .run(&ctx, &json!({"path": "src/lib.rs", "offset": 2, "limit": 1}))
+            .run(
+                &ctx,
+                &json!({"path": "src/lib.rs", "offset": 2, "limit": 1}),
+            )
             .unwrap();
-        assert_eq!(page.content, "     2| fn b() {}\n... 1 more lines; continue with offset=3\n");
+        assert_eq!(
+            page.content,
+            "     2| fn b() {}\n... 1 more lines; continue with offset=3\n"
+        );
     }
 
     #[test]
@@ -514,9 +543,7 @@ mod tests {
         assert!(root.content.contains("src/"), "{}", root.content);
         assert!(root.content.contains("README.md"));
 
-        let deep = Ls
-            .run(&ctx, &json!({"path": "src", "depth": 2}))
-            .unwrap();
+        let deep = Ls.run(&ctx, &json!({"path": "src", "depth": 2})).unwrap();
         assert!(deep.content.contains("lib.rs"));
         assert!(deep.content.contains("deep/"));
         assert!(
@@ -534,9 +561,7 @@ mod tests {
         assert!(rust.content.contains("src/deep/mod.rs"));
         assert!(!rust.content.contains("README.md"));
 
-        let none = Glob
-            .run(&ctx, &json!({"pattern": "**/*.zzz"}))
-            .unwrap();
+        let none = Glob.run(&ctx, &json!({"pattern": "**/*.zzz"})).unwrap();
         assert!(none.content.contains("no files match"));
     }
 
@@ -549,7 +574,14 @@ mod tests {
         let result = Glob
             .run(&ctx, &json!({"pattern": "*.txt", "limit": 3}))
             .unwrap();
-        assert_eq!(result.content.lines().filter(|line| line.ends_with(".txt")).count(), 3);
+        assert_eq!(
+            result
+                .content
+                .lines()
+                .filter(|line| line.ends_with(".txt"))
+                .count(),
+            3
+        );
         assert!(result.content.contains("3-file limit"));
     }
 

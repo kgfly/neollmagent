@@ -57,7 +57,11 @@ pub fn limit(
     let spill = write_spill(tool, &text, spill_dir, lines);
 
     let marker_len = TRUNCATION_MARKER.len();
-    let budget = max_bytes.saturating_sub(marker_len);
+    let hint_len = spill
+        .as_ref()
+        .map(|spill| format!("({})\n", spill.hint()).len())
+        .unwrap_or(0);
+    let budget = max_bytes.saturating_sub(marker_len + hint_len);
     let head = budget * 3 / 5;
     let tail = budget - head;
     let head_end = floor_boundary(&text, head);

@@ -11,12 +11,12 @@ name = "neo_tools"
 path = "src/lib.rs"
 
 [dependencies]
-neo-protocol = { path = "../neo-protocol" }
-neo-repomap = { path = "../neo-repomap" }
-neo-semantic = { path = "../neo-semantic", default-features = false }
+neo-protocol = { version = "0.1.0", path = "../neo-protocol" }
+neo-repomap = { version = "0.1.0", path = "../neo-repomap" }
+neo-semantic = { version = "0.1.0", path = "../neo-semantic", default-features = false }
 globset.workspace = true
 ignore.workspace = true
-neo-llm = { path = "../neo-llm" }
+neo-llm = { version = "0.1.0", path = "../neo-llm" }
 regex = "1.11"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 serde.workspace = true

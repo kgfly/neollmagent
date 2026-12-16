@@ -204,7 +204,7 @@ impl ToolContext {
         };
         let comparable = normalize(&absolute);
         let root = normalize(&self.root);
-        comparable.starts_with(&root) || comparable.starts_with(normalize(&std::env::temp_dir()))
+        comparable.starts_with(&root)
     }
 
     /// Truncate and spill oversized output (TL-21).
@@ -352,7 +352,11 @@ impl Catalog {
 
     /// Tool names, sorted.
     pub fn names(&self) -> Vec<String> {
-        let mut names: Vec<String> = self.tools.iter().map(|tool| tool.name().to_string()).collect();
+        let mut names: Vec<String> = self
+            .tools
+            .iter()
+            .map(|tool| tool.name().to_string())
+            .collect();
         names.sort();
         names
     }
@@ -438,9 +442,9 @@ impl Catalog {
 
 /// Read a required string argument.
 pub(crate) fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
-    args.get(key).and_then(Value::as_str).ok_or_else(|| {
-        AgentError::agent(format!("missing required string argument {key:?}"))
-    })
+    args.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| AgentError::agent(format!("missing required string argument {key:?}")))
 }
 
 /// Read an optional string argument.
@@ -466,10 +470,7 @@ mod tests {
 
     #[test]
     fn sandbox_modes_parse_and_report() {
-        assert_eq!(
-            SandboxMode::parse("read-only"),
-            Some(SandboxMode::ReadOnly)
-        );
+        assert_eq!(SandboxMode::parse("read-only"), Some(SandboxMode::ReadOnly));
         assert_eq!(
             SandboxMode::parse("workspace-write"),
             Some(SandboxMode::WorkspaceWrite)
@@ -517,7 +518,12 @@ mod tests {
         assert!(names.contains(&"read".to_string()));
         assert!(names.contains(&"bash".to_string()));
         assert!(names.contains(&"grep".to_string()));
-        assert!(catalog.specs().iter().all(|spec| !spec.description.is_empty()));
+        assert!(
+            catalog
+                .specs()
+                .iter()
+                .all(|spec| !spec.description.is_empty())
+        );
 
         let count = catalog.len();
         catalog.register(Box::new(misc::Think));

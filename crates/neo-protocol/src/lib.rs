@@ -8,7 +8,7 @@
 //! ```
 //! use neo_protocol::{Message, Role};
 //!
-//! let message = Message::text(Role::User, "explain src/lib.rs");
+//! let message = Message::from_text(Role::User, "explain src/lib.rs");
 //! assert_eq!(message.text(), "explain src/lib.rs");
 //! ```
 

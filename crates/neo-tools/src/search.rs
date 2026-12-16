@@ -64,11 +64,23 @@ impl Tool for Grep {
             .build()
             .map_err(|error| AgentError::agent(format!("bad regex {pattern:?}: {error}")))?;
         let glob = match arg_opt_str(args, "glob").filter(|glob| !glob.is_empty()) {
-            Some(glob) => Some(
-                globset::Glob::new(glob)
-                    .map_err(|error| AgentError::agent(format!("bad glob {glob:?}: {error}")))?
-                    .compile_matcher(),
-            ),
+            Some(glob) => {
+                let mut matchers = vec![
+                    globset::Glob::new(glob)
+                        .map_err(|error| AgentError::agent(format!("bad glob {glob:?}: {error}")))?
+                        .compile_matcher(),
+                ];
+                if let Some(rest) = glob.strip_prefix("**/") {
+                    matchers.push(
+                        globset::Glob::new(rest)
+                            .map_err(|error| {
+                                AgentError::agent(format!("bad glob {glob:?}: {error}"))
+                            })?
+                            .compile_matcher(),
+                    );
+                }
+                Some(matchers)
+            }
             None => None,
         };
         let start = match arg_opt_str(args, "path").filter(|path| !path.is_empty()) {
@@ -93,8 +105,8 @@ impl Tool for Grep {
         let mut scanned = 0usize;
         for file in files {
             let relative = ctx.rel(&file);
-            if let Some(glob) = &glob
-                && !glob.is_match(&relative)
+            if let Some(globs) = &glob
+                && !globs.iter().any(|glob| glob.is_match(&relative))
             {
                 continue;
             }
@@ -135,7 +147,12 @@ impl Tool for Grep {
                     break;
                 }
                 let clipped: String = line.chars().take(400).collect();
-                hits.push(format!("{}:{}: {}", relative, index + 1, clipped.trim_end()));
+                hits.push(format!(
+                    "{}:{}: {}",
+                    relative,
+                    index + 1,
+                    clipped.trim_end()
+                ));
             }
             if more {
                 break;
@@ -184,7 +201,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(dir.path().join("src/app.py"), "def render():\n    pass\n").unwrap();
-        std::fs::write(dir.path().join("notes.md"), "Render the widget.\n").unwrap();
+        std::fs::write(dir.path().join("notes.md"), "render the widget.\n").unwrap();
         let ctx = ToolContext::new(dir.path(), SandboxMode::WorkspaceWrite);
         (dir, ctx)
     }
@@ -219,7 +236,10 @@ mod tests {
     fn grep_can_list_files_only() {
         let (_dir, ctx) = fixture();
         let result = Grep
-            .run(&ctx, &json!({"pattern": "render", "files_only": true, "ignore_case": true}))
+            .run(
+                &ctx,
+                &json!({"pattern": "render", "files_only": true, "ignore_case": true}),
+            )
             .unwrap();
         let mut lines: Vec<&str> = result.content.lines().collect();
         lines.sort();
@@ -237,7 +257,14 @@ mod tests {
         let result = Grep
             .run(&ctx, &json!({"pattern": "hit", "limit": 5}))
             .unwrap();
-        assert_eq!(result.content.lines().filter(|line| line.contains("hit")).count(), 5);
+        assert_eq!(
+            result
+                .content
+                .lines()
+                .filter(|line| line.contains("hit"))
+                .count(),
+            5
+        );
         assert!(result.content.contains("5 match limit"));
         assert!(result.truncated);
     }
@@ -248,9 +275,7 @@ mod tests {
         let bad = Grep.run(&ctx, &json!({"pattern": "("})).unwrap_err();
         assert!(bad.message().contains("bad regex"));
 
-        let none = Grep
-            .run(&ctx, &json!({"pattern": "zzz-nothing"}))
-            .unwrap();
+        let none = Grep.run(&ctx, &json!({"pattern": "zzz-nothing"})).unwrap();
         assert!(none.content.contains("no matches"));
     }
 

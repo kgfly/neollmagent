@@ -108,8 +108,7 @@ impl<'a> Expander<'a> {
                             b'(' => {
                                 if let Some(end) = find_close(bytes, index + 1, b'(', b')') {
                                     let command = &text[index + 2..end];
-                                    let (value, mut inner_warnings) =
-                                        self.expand_command(command);
+                                    let (value, mut inner_warnings) = self.expand_command(command);
                                     out.push_str(&value);
                                     warnings.append(&mut inner_warnings);
                                     index = end + 1;
@@ -141,8 +140,7 @@ impl<'a> Expander<'a> {
                     if let Some(end) = find_close(bytes, index, b'{', b'}') {
                         let inner = &text[index + 1..end];
                         if let Some(rest) = inner.strip_prefix("file:") {
-                            let (value, mut inner_warnings) =
-                                self.expand_file(rest.trim(), depth);
+                            let (value, mut inner_warnings) = self.expand_file(rest.trim(), depth);
                             out.push_str(&value);
                             warnings.append(&mut inner_warnings);
                             index = end + 1;
@@ -174,7 +172,7 @@ impl<'a> Expander<'a> {
 
         let current = self.env.get(name.trim());
         let use_default = match (current, default.as_ref().map(|(_, colon)| *colon)) {
-            (Some(value), Some((_, true))) => value.is_empty(),
+            (Some(value), Some(true)) => value.is_empty(),
             (Some(_), _) => false,
             (None, _) => true,
         };
@@ -182,6 +180,7 @@ impl<'a> Expander<'a> {
         match (current, default) {
             (_, Some((default, _))) if use_default => self.expand(default, depth + 1),
             (Some(value), _) => (value.to_string(), Vec::new()),
+            (None, Some((default, _))) => self.expand(default, depth + 1),
             (None, None) => (
                 format!("${{{spec}}}"),
                 vec![format!(
@@ -308,11 +307,7 @@ mod tests {
     use super::*;
 
     fn env() -> Env {
-        Env::from_pairs([
-            ("HOME", "/home/dev"),
-            ("API_KEY", "sk-123"),
-            ("EMPTY", ""),
-        ])
+        Env::from_pairs([("HOME", "/home/dev"), ("API_KEY", "sk-123"), ("EMPTY", "")])
     }
 
     fn expand(text: &str, trusted: bool) -> (String, Vec<String>) {

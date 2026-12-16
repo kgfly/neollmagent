@@ -1,0 +1,263 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "EmbeddingSettings": {
+      "description": "`[embeddings]` — which local embedder builds the vectors.",
+      "properties": {
+        "dim": {
+          "default": 256,
+          "description": "Vector width for the `hash` provider.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "provider": {
+          "default": "hash",
+          "description": "`hash` (built in, offline) — neural providers plug in later.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "IndexSettings": {
+      "description": "`[index]` — how the two caches are built together.",
+      "properties": {
+        "build": {
+          "default": "auto",
+          "description": "`auto` | `parallel` | `sequential`.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "RepoMapSettings": {
+      "description": "`[repo_map]` — the symbol cache (SYM-01..08).",
+      "properties": {
+        "background": {
+          "default": true,
+          "description": "Run the background indexer and file watcher.",
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Master switch for the symbol cache.",
+          "type": "boolean"
+        },
+        "ignore": {
+          "default": [],
+          "description": "Extra ignore globs, on top of `.gitignore` and `.neoignore`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "map_tokens": {
+          "default": 1024,
+          "description": "Token budget for the map; `0` disables map rendering.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_cache_mb": {
+          "default": 256,
+          "description": "Soft cap on `tags.v1.db`, in megabytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_file_size": {
+          "default": 1000000,
+          "description": "Maximum file size parsed, in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_files": {
+          "default": 20000,
+          "description": "Maximum number of files considered by a scan.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "multiplier_no_files": {
+          "default": 2,
+          "description": "Budget multiplier used when the chat is empty.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "refresh": {
+          "default": "auto",
+          "description": "`auto` | `always` | `files` | `manual`.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "SemanticSettings": {
+      "description": "`[semantic]` — the semantic cache.",
+      "properties": {
+        "batch_size": {
+          "default": 64,
+          "description": "Files embedded per write transaction.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Master switch for the semantic cache.",
+          "type": "boolean"
+        },
+        "include_unknown_languages": {
+          "default": true,
+          "description": "Index files whose language has no grammar (line-based chunks).",
+          "type": "boolean"
+        },
+        "max_cache_mb": {
+          "default": 512,
+          "description": "Soft cap on `semantic.v1.db`, in megabytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_chunk_chars": {
+          "default": 1500,
+          "description": "Maximum characters per chunk.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min_chunk_chars": {
+          "default": 120,
+          "description": "Chunks smaller than this are merged into a neighbour.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min_score": {
+          "default": 0.0,
+          "description": "Drop chunks below this cosine similarity.",
+          "format": "float",
+          "type": "number"
+        },
+        "n_final": {
+          "default": null,
+          "description": "Chunks returned to the model; `None` derives it from the context window.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "n_retrieve": {
+          "default": null,
+          "description": "Chunks fetched before reranking; `None` means `2 * n_final`.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "overlap_lines": {
+          "default": 3,
+          "description": "Line overlap used by the non-AST splitter.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rerank": {
+          "default": true,
+          "description": "Blend lexical overlap into the vector score before truncating.",
+          "type": "boolean"
+        },
+        "tokens_per_snippet": {
+          "default": 512,
+          "description": "Token budget per returned snippet.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "description": "The effective configuration.",
+  "properties": {
+    "embeddings": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/EmbeddingSettings"
+        }
+      ],
+      "default": {
+        "dim": 256,
+        "provider": "hash"
+      },
+      "description": "Embedder selection for the semantic cache (`[embeddings]`)."
+    },
+    "env": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Environment variables applied before provider and tool setup (`[env]`).",
+      "type": "object"
+    },
+    "index": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/IndexSettings"
+        }
+      ],
+      "default": {
+        "build": "auto"
+      },
+      "description": "How both caches are built together (`[index]`)."
+    },
+    "repo_map": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/RepoMapSettings"
+        }
+      ],
+      "default": {
+        "background": true,
+        "enabled": true,
+        "ignore": [],
+        "map_tokens": 1024,
+        "max_cache_mb": 256,
+        "max_file_size": 1000000,
+        "max_files": 20000,
+        "multiplier_no_files": 2,
+        "refresh": "auto"
+      },
+      "description": "Symbol cache (`[repo_map]`)."
+    },
+    "semantic": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/SemanticSettings"
+        }
+      ],
+      "default": {
+        "batch_size": 64,
+        "enabled": true,
+        "include_unknown_languages": true,
+        "max_cache_mb": 512,
+        "max_chunk_chars": 1500,
+        "min_chunk_chars": 120,
+        "min_score": 0.0,
+        "n_final": null,
+        "n_retrieve": null,
+        "overlap_lines": 3,
+        "rerank": true,
+        "tokens_per_snippet": 512
+      },
+      "description": "Semantic cache (`[semantic]`)."
+    }
+  },
+  "title": "Config",
+  "type": "object"
+}
