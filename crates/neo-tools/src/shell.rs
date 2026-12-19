@@ -266,21 +266,30 @@ mod tests {
     #[test]
     fn bash_non_zero_exit_is_an_error_result() {
         let (_dir, ctx) = ctx();
-        let result = Bash
-            .run(&ctx, &json!({"command": "echo problem >&2; exit 3"}))
-            .unwrap();
-        assert!(result.is_error);
-        assert!(result.content.contains("exit 3"));
-        assert!(result.content.contains("[stderr]"));
-        assert!(result.content.contains("problem"));
+        let command = if cfg!(windows) {
+            "(echo problem 1>&2) & exit /b 3"
+        } else {
+            "echo problem >&2; exit 3"
+        };
+        let result = Bash.run(&ctx, &json!({"command": command})).unwrap();
+        assert!(result.is_error, "{}", result.content);
+        assert!(result.content.contains("exit 3"), "{}", result.content);
+        assert!(result.content.contains("[stderr]"), "{}", result.content);
+        assert!(result.content.contains("problem"), "{}", result.content);
     }
 
     #[test]
     fn bash_runs_in_the_requested_directory() {
         let (dir, ctx) = ctx();
         std::fs::create_dir_all(dir.path().join("sub")).unwrap();
+        // `cmd /C` expands %VAR% at parse time; `$PWD` is POSIX-shell only.
+        let command = if cfg!(windows) {
+            "echo %CD%"
+        } else {
+            "basename \"$PWD\""
+        };
         let result = Bash
-            .run(&ctx, &json!({"command": "basename \"$PWD\"", "cwd": "sub"}))
+            .run(&ctx, &json!({"command": command, "cwd": "sub"}))
             .unwrap();
         assert!(result.content.contains("sub"), "{}", result.content);
     }
@@ -288,13 +297,18 @@ mod tests {
     #[test]
     fn bash_extra_env_is_visible_to_the_command() {
         let (_dir, ctx) = ctx();
+        let command = if cfg!(windows) {
+            "echo %NEO_TEST%"
+        } else {
+            "echo \"$NEO_TEST\""
+        };
         let result = Bash
             .run(
                 &ctx,
-                &json!({"command": "echo \"$NEO_TEST\"", "env": {"NEO_TEST": "yes"}}),
+                &json!({"command": command, "env": {"NEO_TEST": "yes"}}),
             )
             .unwrap();
-        assert!(result.content.contains("yes"));
+        assert!(result.content.contains("yes"), "{}", result.content);
     }
 
     #[test]
