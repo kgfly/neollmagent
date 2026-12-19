@@ -54,7 +54,8 @@ mod tests {
             .join("../..")
             .join(JSON_SCHEMA_FILE);
         let checked_in = std::fs::read_to_string(&path)
-            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
+            .replace("\r\n", "\n");
         assert_eq!(
             checked_in,
             schema_string(),
