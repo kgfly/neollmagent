@@ -1,5 +1,5 @@
 name: Blank Issue
-description: Anything that does not fit the templates
+description: File an issue that doesn't fit other categories
 body:
   - type: textarea
     id: body
