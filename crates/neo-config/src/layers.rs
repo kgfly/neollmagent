@@ -293,7 +293,7 @@ fn read_layer(path: &Path) -> Result<toml::Value> {
     text.parse::<toml::Value>()
         .map_err(|error| ConfigError::Toml {
             path: path.to_path_buf(),
-            source: error,
+            source: Box::new(error),
         })
 }
 
