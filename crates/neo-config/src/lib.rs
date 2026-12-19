@@ -158,7 +158,7 @@ pub enum ConfigError {
     Toml {
         path: std::path::PathBuf,
         #[source]
-        source: toml::de::Error,
+        source: Box<toml::de::Error>,
     },
     #[error("{0}")]
     Value(String),

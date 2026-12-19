@@ -24,6 +24,10 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # The workspace dev profile uses opt-level = 1, which makes Windows test
+  # builds take ~15 minutes; the gate doesn't need optimised debug builds.
+  CARGO_PROFILE_DEV_OPT_LEVEL: '0'
+  CARGO_PROFILE_TEST_OPT_LEVEL: '0'
 
 jobs:
   test:
@@ -43,6 +47,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.os }}-pr
+          # A red PR run should still leave its compiled dependencies in the
+          # cache so the next attempt (and the next push) starts warm.
+          cache-on-failure: true
 
       # lance-encoding (the vector store) generates protobuf bindings in a
       # build script, so protoc must be on PATH.

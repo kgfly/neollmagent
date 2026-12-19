@@ -166,7 +166,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p stage
-          unzip -o incoming/*.zip -d stage
+          # `unzip` is not installed in Git Bash on windows-latest; 7z is.
+          7z x incoming/*.zip -ostage > /dev/null
           # Flatten the subdirectory created by the archive step.
           mv stage/neollmagent_*/* stage/ 2>/dev/null || true
           ls -l stage

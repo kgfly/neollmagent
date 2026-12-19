@@ -183,12 +183,12 @@ mod tests {
 
     #[test]
     fn missing_spill_directory_still_truncates() {
-        let (text, spill) = limit(
-            "bash",
-            "y".repeat(4096),
-            512,
-            Path::new("/proc/definitely/not/writable"),
-        );
+        // A path under a regular file can never be created as a directory,
+        // on any platform (unlike `/proc/...`, which Windows silently creates).
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("not-a-dir");
+        std::fs::write(&file, "x").unwrap();
+        let (text, spill) = limit("bash", "y".repeat(4096), 512, &file.join("spill"));
         assert!(text.len() <= 512);
         assert!(spill.is_none());
         assert!(!text.contains("full output"));
